@@ -1,0 +1,261 @@
+--- a/yoga/YGEnums.c
++++ b/yoga/YGEnums.c
+@@ -109,6 +109,18 @@
+   return "unknown";
+ }
+ 
++const char *YGGutterToString(const YGGutter value){
++  switch(value){
++    case YGGutterColumn:
++      return "column";
++    case YGGutterRow:
++      return "row";
++    case YGGutterAll:
++      return "all";
++  }
++  return "unknown";
++}
++
+ const char *YGJustifyToString(const YGJustify value){
+   switch(value){
+     case YGJustifyFlexStart:
+@@ -121,6 +133,8 @@
+       return "space-between";
+     case YGJustifySpaceAround:
+       return "space-around";
++    case YGJustifySpaceEvenly:
++      return "space-evenly";
+   }
+   return "unknown";
+ }
+--- a/yoga/YGEnums.h
++++ b/yoga/YGEnums.h
+@@ -77,13 +77,22 @@
+ } YG_ENUM_END(YGFlexDirection);
+ WIN_EXPORT const char *YGFlexDirectionToString(const YGFlexDirection value);
+ 
+-#define YGJustifyCount 5
++#define YGGutterCount 3
++typedef YG_ENUM_BEGIN(YGGutter) {
++  YGGutterColumn,
++  YGGutterRow,
++  YGGutterAll,
++} YG_ENUM_END(YGGutter);
++WIN_EXPORT const char *YGGutterToString(const YGGutter value);
++
++#define YGJustifyCount 6
+ typedef YG_ENUM_BEGIN(YGJustify) {
+   YGJustifyFlexStart,
+   YGJustifyCenter,
+   YGJustifyFlexEnd,
+   YGJustifySpaceBetween,
+   YGJustifySpaceAround,
++  YGJustifySpaceEvenly,
+ } YG_ENUM_END(YGJustify);
+ WIN_EXPORT const char *YGJustifyToString(const YGJustify value);
+ 
+--- a/yoga/Yoga.c
++++ b/yoga/Yoga.c
+@@ -88,6 +88,7 @@
+   YGValue position[YGEdgeCount];
+   YGValue padding[YGEdgeCount];
+   YGValue border[YGEdgeCount];
++  float gap[YGGutterCount];
+   YGValue dimensions[2];
+   YGValue minDimensions[2];
+   YGValue maxDimensions[2];
+@@ -186,6 +187,7 @@
+             .margin = YG_DEFAULT_EDGE_VALUES_UNIT,
+             .padding = YG_DEFAULT_EDGE_VALUES_UNIT,
+             .border = YG_DEFAULT_EDGE_VALUES_UNIT,
++            .gap = {[YGGutterColumn] = YGUndefined, [YGGutterRow] = YGUndefined, [YGGutterAll] = YGUndefined},
+             .aspectRatio = YGUndefined,
+         },
+ 
+@@ -886,6 +888,18 @@
+ // Yoga specific properties, not compatible with flexbox specification
+ YG_NODE_STYLE_PROPERTY_IMPL(float, AspectRatio, aspectRatio, aspectRatio);
+ 
++void YGNodeStyleSetGap(const YGNodeRef node, const YGGutter gutter, const float gapLength) {
++  const float current = node->style.gap[gutter];
++  if (current != gapLength && !(YGFloatIsUndefined(current) && YGFloatIsUndefined(gapLength))) {
++    node->style.gap[gutter] = gapLength;
++    YGNodeMarkDirtyInternal(node);
++  }
++}
++
++float YGNodeStyleGetGap(const YGNodeRef node, const YGGutter gutter) {
++  return node->style.gap[gutter];
++}
++
+ YG_NODE_LAYOUT_PROPERTY_IMPL(float, Left, position[YGEdgeLeft]);
+ YG_NODE_LAYOUT_PROPERTY_IMPL(float, Top, position[YGEdgeTop]);
+ YG_NODE_LAYOUT_PROPERTY_IMPL(float, Right, position[YGEdgeRight]);
+@@ -1273,6 +1287,18 @@
+   return YGNodeTrailingPadding(node, axis, widthSize) + YGNodeTrailingBorder(node, axis);
+ }
+ 
++static inline float YGNodeGapForAxis(const YGNodeRef node, const YGFlexDirection axis) {
++  const float gap =
++      node->style.gap[YGFlexDirectionIsRow(axis) ? YGGutterColumn : YGGutterRow];
++  if (!YGFloatIsUndefined(gap)) {
++    return fmaxf(gap, 0.0f);
++  }
++  if (!YGFloatIsUndefined(node->style.gap[YGGutterAll])) {
++    return fmaxf(node->style.gap[YGGutterAll], 0.0f);
++  }
++  return 0.0f;
++}
++
+ static inline float YGNodeMarginForAxis(const YGNodeRef node,
+                                         const YGFlexDirection axis,
+                                         const float widthSize) {
+@@ -2284,6 +2310,9 @@
+   }
+ 
+   float totalOuterFlexBasis = 0;
++  uint32_t flowChildCount = 0;
++  const float mainAxisGap = YGNodeGapForAxis(node, mainAxis);
++  const float crossAxisGap = YGNodeGapForAxis(node, crossAxis);
+ 
+   // STEP 3: DETERMINE FLEX BASIS FOR EACH ITEM
+   for (uint32_t i = 0; i < childCount; i++) {
+@@ -2339,6 +2368,12 @@
+     totalOuterFlexBasis +=
+         child->layout.computedFlexBasis + YGNodeMarginForAxis(child, mainAxis, availableInnerWidth);
+     ;
++    if (child->style.positionType != YGPositionTypeAbsolute) {
++      if (flowChildCount > 0) {
++        totalOuterFlexBasis += mainAxisGap;
++      }
++      flowChildCount++;
++    }
+   }
+ 
+   const bool flexBasisOverflows = measureModeMainDim == YGMeasureModeUndefined
+@@ -2393,7 +2428,9 @@
+       child->lineIndex = lineCount;
+ 
+       if (child->style.positionType != YGPositionTypeAbsolute) {
+-        const float childMarginMainAxis = YGNodeMarginForAxis(child, mainAxis, availableInnerWidth);
++        const float childMarginMainAxis =
++            YGNodeMarginForAxis(child, mainAxis, availableInnerWidth) +
++            (itemsOnLine > 0 ? mainAxisGap : 0.0f);
+         const float flexBasisWithMaxConstraints =
+             fminf(YGResolveValue(&child->style.maxDimensions[dim[mainAxis]], mainAxisParentSize),
+                   child->layout.computedFlexBasis);
+@@ -2455,7 +2492,7 @@
+     // controls. The space between the beginning and the first element
+     // and the space between each two elements.
+     float leadingMainDim = 0;
+-    float betweenMainDim = 0;
++    float betweenMainDim = mainAxisGap;
+ 
+     // STEP 5: RESOLVING FLEXIBLE LENGTHS ON MAIN AXIS
+     // Calculate the remaining available space that needs to be allocated.
+@@ -2779,15 +2816,18 @@
+           break;
+         case YGJustifySpaceBetween:
+           if (itemsOnLine > 1) {
+-            betweenMainDim = fmaxf(remainingFreeSpace, 0) / (itemsOnLine - 1);
+-          } else {
+-            betweenMainDim = 0;
++            betweenMainDim += fmaxf(remainingFreeSpace, 0) / (itemsOnLine - 1);
+           }
+           break;
++        case YGJustifySpaceEvenly:
++          // Space is distributed evenly across all elements
++          leadingMainDim = remainingFreeSpace / (itemsOnLine + 1);
++          betweenMainDim += leadingMainDim;
++          break;
+         case YGJustifySpaceAround:
+           // Space on the edges is half of the space between elements
+-          betweenMainDim = remainingFreeSpace / itemsOnLine;
+-          leadingMainDim = betweenMainDim / 2;
++          leadingMainDim = 0.5f * remainingFreeSpace / itemsOnLine;
++          betweenMainDim += leadingMainDim * 2;
+           break;
+         case YGJustifyFlexStart:
+           break;
+@@ -2796,6 +2836,7 @@
+ 
+     float mainDim = leadingPaddingAndBorderMain + leadingMainDim;
+     float crossDim = 0;
++    uint32_t itemsPlacedOnLine = 0;
+ 
+     for (uint32_t i = startOfLineIndex; i < endOfLineIndex; i++) {
+       const YGNodeRef child = YGNodeListGet(node->children, i);
+@@ -2826,6 +2867,11 @@
+             child->layout.position[pos[mainAxis]] += mainDim;
+           }
+ 
++          itemsPlacedOnLine++;
++          if (itemsPlacedOnLine < itemsOnLine) {
++            mainDim += betweenMainDim;
++          }
++
+           if (YGMarginTrailingValue(child, mainAxis)->unit == YGUnitAuto) {
+             mainDim += remainingFreeSpace / numberOfAutoMarginsOnCurrentLine;
+           }
+@@ -2834,12 +2880,12 @@
+             // If we skipped the flex step, then we can't rely on the
+             // measuredDims because
+             // they weren't computed. This means we can't call YGNodeDimWithMargin.
+-            mainDim += betweenMainDim + YGNodeMarginForAxis(child, mainAxis, availableInnerWidth) +
++            mainDim += YGNodeMarginForAxis(child, mainAxis, availableInnerWidth) +
+                        child->layout.computedFlexBasis;
+             crossDim = availableInnerCrossDim;
+           } else {
+             // The main dimension is the sum of all the elements dimension plus the spacing.
+-            mainDim += betweenMainDim + YGNodeDimWithMargin(child, mainAxis, availableInnerWidth);
++            mainDim += YGNodeDimWithMargin(child, mainAxis, availableInnerWidth);
+ 
+             // The cross dimension is the max of the elements dimension since
+             // there can only be one element in that cross dimension.
+@@ -2988,12 +3034,13 @@
+             }
+           }
+           // And we apply the position
+-          child->layout.position[pos[crossAxis]] += totalLineCrossDim + leadingCrossDim;
++          child->layout.position[pos[crossAxis]] +=
++              totalLineCrossDim + (lineCount != 0 ? crossAxisGap : 0.0f) + leadingCrossDim;
+         }
+       }
+     }
+ 
+-    totalLineCrossDim += crossDim;
++    totalLineCrossDim += crossDim + (lineCount != 0 ? crossAxisGap : 0.0f);
+     maxLineMainDim = fmaxf(maxLineMainDim, mainDim);
+   }
+ 
+@@ -3076,6 +3123,7 @@
+       }
+       endIndex = ii;
+       lineHeight += crossDimLead;
++      currentLead += i != 0 ? crossAxisGap : 0.0f;
+ 
+       if (performLayout) {
+         for (ii = startIndex; ii < endIndex; ii++) {
+@@ -3271,8 +3319,8 @@
+   const char *kMeasureModeNames[YGMeasureModeCount] = {"UNDEFINED", "EXACTLY", "AT_MOST"};
+   const char *kLayoutModeNames[YGMeasureModeCount] = {"LAY_UNDEFINED",
+                                                       "LAY_EXACTLY",
+-                                                      "LAY_AT_"
+-                                                      "MOST"};
++                                                      ("LAY_AT_"
++                                                       "MOST")};
+ 
+   if (mode >= YGMeasureModeCount) {
+     return "";
+--- a/yoga/Yoga.h
++++ b/yoga/Yoga.h
+@@ -192,6 +192,9 @@
+ YG_NODE_STYLE_EDGE_PROPERTY_UNIT(YGValue, Padding, padding);
+ YG_NODE_STYLE_EDGE_PROPERTY(float, Border, border);
+ 
++WIN_EXPORT void YGNodeStyleSetGap(const YGNodeRef node, const YGGutter gutter, const float gapLength);
++WIN_EXPORT float YGNodeStyleGetGap(const YGNodeRef node, const YGGutter gutter);
++
+ YG_NODE_STYLE_PROPERTY_UNIT_AUTO(YGValue, Width, width);
+ YG_NODE_STYLE_PROPERTY_UNIT_AUTO(YGValue, Height, height);
+ YG_NODE_STYLE_PROPERTY_UNIT(YGValue, MinWidth, minWidth);

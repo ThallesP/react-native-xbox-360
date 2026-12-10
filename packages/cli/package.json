@@ -1,0 +1,9 @@
+{
+  "name": "rnx",
+  "version": "0.0.1",
+  "type": "module",
+  "bin": { "rnx": "src/cli.ts" },
+  "dependencies": {
+    "react-native": "workspace:*"
+  }
+}

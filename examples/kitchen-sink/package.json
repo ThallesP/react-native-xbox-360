@@ -1,0 +1,1 @@
+{ "name": "kitchen-sink", "private": true, "type": "module", "dependencies": { "react": "19.3.1", "react-native": "link:../../packages/react-native" } }

@@ -1,0 +1,7 @@
+{
+  "name": "xpo-showcase",
+  "displayName": "Xpo Showcase",
+  "titleId": "0x58500001",
+  "entry": "index.tsx",
+  "showPerfOverlay": false
+}

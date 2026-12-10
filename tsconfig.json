@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": [],
+    "paths": {
+      "react-native": [
+        "./packages/react-native/src/index.ts"
+      ]
+    }
+  },
+  "include": [
+    "packages/react-native/src",
+    "packages/xpo-*/src",
+    "examples/*/src"
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "name": "xpo-showcase",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "rnx build",
+    "start": "rnx run"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-native": "link:../../packages/react-native",
+    "xpo-alert": "link:../../packages/xpo-alert",
+    "xpo-audio": "link:../../packages/xpo-audio",
+    "xpo-camera": "link:../../packages/xpo-camera",
+    "xpo-controller": "link:../../packages/xpo-controller",
+    "xpo-device": "link:../../packages/xpo-device",
+    "xpo-haptics": "link:../../packages/xpo-haptics",
+    "xpo-microphone": "link:../../packages/xpo-microphone",
+    "xpo-storage": "link:../../packages/xpo-storage"
+  },
+  "devDependencies": {
+    "rnx": "link:../../packages/cli",
+    "@types/react": "^19.2.0",
+    "typescript": "^5.9.0"
+  }
+}
