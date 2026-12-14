@@ -73,6 +73,10 @@ void ui_show_keyboard(uint32_t tag, const char* keyboardTitle, const char* text)
   if (view) keyboard_open(view, keyboardTitle, text);
 }
 
+bool keyboard_is_open(void) {
+  return isOpen;
+}
+
 void keyboard_frame(void) {
   if (!isOpen) return;
   uint32_t transferred = 0;

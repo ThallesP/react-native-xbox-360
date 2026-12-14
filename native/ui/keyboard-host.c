@@ -10,4 +10,8 @@ void ui_show_keyboard(uint32_t tag, const char* title, const char* text) {
   if (view) keyboard_open(view, title, text);
 }
 
+bool keyboard_is_open(void) {
+  return false;
+}
+
 void keyboard_frame(void) {}

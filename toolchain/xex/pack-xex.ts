@@ -1,11 +1,19 @@
 import { createHash } from "node:crypto";
 import { readElf, SHF_ALLOC, SHF_EXECINSTR, SHF_WRITE, SHT_NOBITS, type Elf } from "./elf";
 
-export const IMPORT_LIBRARIES = ["xboxkrnl.exe", "xam.xex"] as const;
+export const IMPORT_LIBRARIES = ["xam.xex", "xboxkrnl.exe"] as const;
+
+const LIBRARY_IDS = [0xfca15c76, 0x45dc17e0];
 
 const PAGE_SIZE = 0x10000;
 const SECURITY_INFO_SIZE = 0x184;
 const PAGE_DESCRIPTOR_SIZE = 0x18;
+const HEADER_ALIGNMENT = 0x1000;
+const IMPORT_LIBRARIES_KEY = 0x000103ff;
+const IMPORT_VERSION = 0x20530800;
+const IMPORT_VERSION_MINIMUM = 0x20074500;
+const SYSTEM_NO_FORCED_REBOOT = 0x00000001;
+const SYSTEM_HANDLE_GAMEPAD_DISCONNECT = 0x00000020;
 
 type PageKind = "code" | "rwdata" | "rodata";
 
@@ -37,6 +45,7 @@ export function packXex({ elf: elfBytes, titleId, stackSizeInBytes }: PackXexOpt
   writePeHeaders(image, { imageBase, entry: elf.entry, sections });
 
   const imports = importRecords(elf);
+  writeLibraryPositions(image, imageBase, imports);
   const pageKinds = Array.from({ length: image.length / PAGE_SIZE }, (_, page) => {
     const address = imageBase + page * PAGE_SIZE;
     const section = sections.findLast((candidate) => address >= candidate.address);
@@ -79,6 +88,23 @@ function importRecords(elf: Elf) {
     records.set(key, record);
   }
   return [...records.values()].sort((a, b) => a.library - b.library || a.ordinal - b.ordinal);
+}
+
+function libraryPositions(imports: ImportRecord[]) {
+  const usedLibraries = [...new Set(imports.map((record) => record.library))].sort();
+  return new Map(usedLibraries.map((library, position) => [library, position]));
+}
+
+function writeLibraryPositions(image: Uint8Array, imageBase: number, imports: ImportRecord[]) {
+  const view = new DataView(image.buffer);
+  const positions = libraryPositions(imports);
+  for (const record of imports) {
+    const words = record.thunk ? [record.variable, record.thunk, record.thunk + 4] : [record.variable];
+    for (const address of words) {
+      const at = address - imageBase;
+      view.setUint32(at, (view.getUint32(at) & 0xff00ffff) | ((positions.get(record.library) ?? 0) << 16));
+    }
+  }
 }
 
 type PeHeaderInput = { imageBase: number; entry: number; sections: ImageSection[] };
@@ -154,17 +180,15 @@ function writeXex({ image, imageBase, entry, imports, pageKinds, titleId, stackS
   const { importLibraries, importDigest } = importLibrariesHeader(imports);
   const tlsInfo = new Writer().u32(0x40).u32(0).u32(0).u32(0);
   const executionInfo = new Writer().u32(0).u32(0).u32(0).u32(titleId).u8(0).u8(0).u8(1).u8(1).u32(0);
-  const checksumTimestamp = new Writer().u32(0).u32(Math.floor(Date.now() / 1000));
 
   const optionalHeaders: { key: number; inline?: number; data?: Uint8Array }[] = [
     { key: 0x000003ff, data: fileFormat.bytes() },
     { key: 0x00010100, inline: entry },
     { key: 0x00010201, inline: imageBase },
-    ...(imports.length > 0 ? [{ key: 0x000103ff, data: importLibraries }] : []),
-    { key: 0x00018002, data: checksumTimestamp.bytes() },
+    ...(imports.length > 0 ? [{ key: IMPORT_LIBRARIES_KEY, data: importLibraries }] : []),
     { key: 0x00020104, data: tlsInfo.bytes() },
     { key: 0x00020200, inline: stackSizeInBytes },
-    { key: 0x00030000, inline: 0x00000400 },
+    { key: 0x00030000, inline: SYSTEM_NO_FORCED_REBOOT | SYSTEM_HANDLE_GAMEPAD_DISCONNECT },
     { key: 0x00040006, data: executionInfo.bytes() },
   ];
 
@@ -172,13 +196,17 @@ function writeXex({ image, imageBase, entry, imports, pageKinds, titleId, stackS
   const pageCount = pageKinds.length;
   let cursor = securityOffset + SECURITY_INFO_SIZE + pageCount * PAGE_DESCRIPTOR_SIZE;
   const dataOffsets = optionalHeaders.map((header) => {
-    if (!header.data) return 0;
+    if (!header.data || header.key === IMPORT_LIBRARIES_KEY) return 0;
     cursor = alignUp(cursor, 8);
     const at = cursor;
     cursor += header.data.length;
     return at;
   });
-  const basefileOffset = alignUp(cursor, 0x1000);
+  const basefileOffset = alignUp(cursor + importLibraries.length, HEADER_ALIGNMENT);
+  const importOffset = basefileOffset - importLibraries.length;
+  optionalHeaders.forEach((header, index) => {
+    if (header.key === IMPORT_LIBRARIES_KEY) dataOffsets[index] = importOffset;
+  });
   const compressedSize = blocks.reduce((total, block) => total + block.dataSize, 0);
   const xex = new Uint8Array(basefileOffset + compressedSize);
   const view = new DataView(xex.buffer);
@@ -199,7 +227,6 @@ function writeXex({ image, imageBase, entry, imports, pageKinds, titleId, stackS
   view.setUint32(security + 0x004, image.length);
   xex.set(new TextEncoder().encode("react-native-xbox-360"), security + 0x008);
   view.setUint32(security + 0x108, 0x174);
-  view.setUint32(security + 0x10c, 0x20000000);
   view.setUint32(security + 0x110, imageBase);
   view.setUint32(security + 0x128, imports.length > 0 ? new Set(imports.map((record) => record.library)).size : 0);
   xex.set(importDigest, security + 0x12c);
@@ -231,8 +258,7 @@ function writeXex({ image, imageBase, entry, imports, pageKinds, titleId, stackS
 }
 
 function importLibrariesHeader(imports: ImportRecord[]) {
-  const libraryIds = [0x45dc17e0, 0xfca15c76];
-  const usedLibraries = [...new Set(imports.map((record) => record.library))].sort();
+  const usedLibraries = [...libraryPositions(imports).keys()];
   const names = new Writer();
   for (const library of usedLibraries) {
     names.raw(new TextEncoder().encode(IMPORT_LIBRARIES[library])).u8(0).align(4);
@@ -251,9 +277,9 @@ function importLibrariesHeader(imports: ImportRecord[]) {
     const { library, addresses } = tables[index];
     const body = new Writer()
       .raw(nextDigest)
-      .u32(libraryIds[library])
-      .u32(0x20449700)
-      .u32(0x20076000)
+      .u32(LIBRARY_IDS[library])
+      .u32(IMPORT_VERSION)
+      .u32(IMPORT_VERSION_MINIMUM)
       .u8(0)
       .u8(index)
       .u16(addresses.length);
@@ -272,24 +298,16 @@ function importLibrariesHeader(imports: ImportRecord[]) {
 }
 
 function zeroRunBlocks(image: Uint8Array) {
-  const minimumRun = 0x1000;
+  const runBytes = 0x1000;
   const blocks: { dataSize: number; zeroSize: number }[] = [];
-  let start = 0;
-  let at = 0;
-  while (at < image.length) {
-    if (image[at] !== 0) {
-      at++;
-      continue;
-    }
-    let end = at;
-    while (end < image.length && image[end] === 0) end++;
-    if (end - at >= minimumRun || end === image.length) {
-      blocks.push({ dataSize: at - start, zeroSize: end - at });
-      start = end;
-    }
-    at = end;
+  for (let offset = 0; offset < image.length; offset += runBytes) {
+    const isZeroPage = image.subarray(offset, offset + runBytes).every((byte) => byte === 0);
+    const last = blocks.at(-1);
+    if (last && isZeroPage) last.zeroSize += runBytes;
+    else if (last && last.zeroSize === 0) last.dataSize += runBytes;
+    else blocks.push({ dataSize: runBytes, zeroSize: 0 });
   }
-  if (start < image.length) blocks.push({ dataSize: image.length - start, zeroSize: 0 });
+  blocks[blocks.length - 1].zeroSize = 0;
   return blocks;
 }
 

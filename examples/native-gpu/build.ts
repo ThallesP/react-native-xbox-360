@@ -4,7 +4,7 @@ import { buildNative, NATIVE_ROOT } from "../../toolchain/build-native";
 
 const result = await buildNative({
   sources: [
-    ...["crt/start.S", "crt/start.c", "crt/callbacks.S", "gpu/gpu.c", "gpu/xenos-shader.c"].map((source) => join(NATIVE_ROOT, source)),
+    ...["crt/start.S", "crt/start.c", "crt/callbacks.S", "gpu/gpu.c", "gpu/gpu-setup.c", "gpu/gpu-display.c", "gpu/xenos-shader.c"].map((source) => join(NATIVE_ROOT, source)),
     ...libcSources,
     resolve(import.meta.dir, "gpu-test.c"),
   ],

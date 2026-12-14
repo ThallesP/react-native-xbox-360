@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define GPU_WIDTH 1280
@@ -34,6 +35,9 @@ typedef struct {
 
 void gpu_init(void);
 void gpu_init_with_microcode(const uint32_t* pfpMicrocode, const uint32_t* meMicrocode);
+void gpu_shutdown(void);
+bool gpu_finish(uint32_t timeoutMs);
+bool gpu_is_system_ui_drawing(void);
 void gpu_wait_vblank(void);
 uint32_t gpu_vblank_count(void);
 

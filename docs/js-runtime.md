@@ -114,7 +114,7 @@ A rejection is reported once the promise jobs that follow it have run and it sti
 
 | Part | Source |
 | --- | --- |
-| `string.h`, `ctype.h`, `stdlib.h` (`strtol`, `strtod`, `qsort`, `bsearch`), `stdio.h` formatting (`printf`, `snprintf`, `sscanf` families), `math.h` (all of musl's libm, 232 files), `fenv.h`, `setjmp`/`longjmp`, `gmtime`, `timegm`, `rand` | musl 1.2.5, unmodified, in `native/vendor/musl` |
+| `string.h`, `ctype.h`, `stdlib.h` (`strtol`, `strtod`, `qsort`, `bsearch`), `stdio.h` formatting (`printf`, `snprintf`, `sscanf` families), `math.h` (all of musl's libm, 232 files), `fenv.h`, `setjmp`/`longjmp`, `gmtime`, `timegm`, `rand`, `inet_pton` | musl 1.2.5, unmodified, in `native/vendor/musl` |
 | `malloc`, `free`, `realloc`, `calloc`, `posix_memalign`, `malloc_usable_size` | dlmalloc 2.8.6, unmodified, configured by `malloc-config.h` |
 | Heap | `heap.c`: reserves 128 MB of 64 KB pages with `NtAllocateVirtualMemory` and commits 1 MB at a time. `LIBC_HEAP_SIZE_IN_BYTES` changes the size. |
 | `stdout`, `stderr` | `stdio.c`: line buffered into `DbgPrint("%s\n")`, at most 399 characters per call. |
@@ -132,7 +132,7 @@ Thread safety: `malloc` takes a kernel critical section (`RtlEnterCriticalSectio
 
 ### Updating the vendored code
 
-`bun native/vendor/vendor.ts` downloads the three archives, checks their SHA-256 and copies the files that `libc.ts` lists. It makes two edits while generating `include/bits/alltypes.h`: `_Addr` becomes `long`, so `size_t` is the type clang gives `sizeof` on this target, and `_REDIR_TIME64` is dropped, so `time` functions keep their plain symbol names. `time_t` stays 64 bits.
+`bun native/vendor/vendor.ts` downloads the archives (musl, QuickJS, dlmalloc, and for networking Mbed TLS and the root certificates), checks their SHA-256 and copies the files that `libc.ts` lists. Name some of them to fetch only those: `bun native/vendor/vendor.ts musl`. It makes two edits while generating `include/bits/alltypes.h`: `_Addr` becomes `long`, so `size_t` is the type clang gives `sizeof` on this target, and `_REDIR_TIME64` is dropped, so `time` functions keep their plain symbol names. `time_t` stays 64 bits.
 
 ## Changes outside native/libc and native/js
 

@@ -1,8 +1,10 @@
-import { createElement } from "react";
+import { createElement, type Ref } from "react";
+import type { NativeMethods } from "../native-methods";
 import type { StyleProp, TextStyle } from "../style-sheet";
 import type { PressEvent } from "./view";
 
 export type TextInputProps = {
+  ref?: Ref<NativeMethods>;
   value?: string;
   defaultValue?: string;
   placeholder?: string;

@@ -16,6 +16,17 @@ void gpu_init_with_microcode(const uint32_t* pfpMicrocode, const uint32_t* meMic
   gpu_init();
 }
 
+void gpu_shutdown(void) {
+}
+
+bool gpu_is_system_ui_drawing(void) {
+  return false;
+}
+
+bool gpu_finish(uint32_t timeoutMs) {
+  return true;
+}
+
 void gpu_init(void) {
   arena = malloc(ARENA_VERTICES * sizeof(GpuVertex));
   cpuFrontBuffer.pixels = malloc(GPU_WIDTH * GPU_HEIGHT * 4);

@@ -22,6 +22,35 @@ static uint32_t premultiply(uint32_t rgba) {
   return (r << 24) | (g << 16) | (b << 8) | a;
 }
 
+static bool check(const char* stage) {
+  bool landed = gpu_finish(1000);
+  DbgPrint("RNX: stage %s %s\n", stage, landed ? "landed" : "timed out");
+  return landed;
+}
+
+static bool run_stages(const GpuTexture* mask, const GpuTexture* image) {
+  float white = 4.0f / 256.0f;
+  gpu_begin_frame(0x101014FF);
+  gpu_end_frame();
+  if (!check("resolve and swap")) return false;
+
+  gpu_begin_frame(0x101014FF);
+  GpuVertex* bar = gpu_allocate_vertices(6);
+  quad(bar, 40, 120, 200, 120, white, white, white, white, premultiply(0x4F46E5FF));
+  gpu_draw_triangles(mask, bar, 6);
+  gpu_end_frame();
+  if (!check("one alpha quad")) return false;
+
+  gpu_begin_frame(0x101014FF);
+  GpuVertex* both = gpu_allocate_vertices(12);
+  quad(both, 40, 120, 200, 120, white, white, white, white, premultiply(0x4F46E5FF));
+  quad(both + 6, 600, 80, 192, 192, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFF);
+  gpu_draw_triangles(mask, both, 6);
+  gpu_draw_triangles(image, both + 6, 6);
+  gpu_end_frame();
+  return check("pixel shader swap");
+}
+
 int main(void) {
   gpu_init();
   GpuTexture mask = gpu_create_texture(256, 256, GPU_TEXTURE_ALPHA8);
@@ -44,6 +73,11 @@ int main(void) {
     for (uint32_t x = 0; x < 64; x++) row[x] = ((x * 4) << 24) | ((y * 4) << 16) | (0x80 << 8) | 0xFF;
   }
   gpu_texture_changed(&image);
+
+  if (!run_stages(&mask, &image)) {
+    DbgPrint("RNX: stopping, the GPU is wedged\n");
+    for (;;) gpu_wait_vblank();
+  }
 
   uint32_t startVblank = gpu_vblank_count();
   float white = 4.0f / 256.0f;
@@ -73,6 +107,8 @@ int main(void) {
     gpu_wait_vblank();
     if (frame % 120 == 119) DbgPrint("RNX: gpu frame %u vblanks %u inflight %u\n", frame + 1, gpu_vblank_count() - startVblank, gpu_frames_in_flight());
   }
+  gpu_shutdown();
+  DbgPrint("RNX: gpu handed back\n");
   XamLoaderTerminateTitle();
   return 0;
 }

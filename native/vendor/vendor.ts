@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { $ } from "bun";
 import { DLMALLOC_ROOT, MUSL_ROOT, muslArchitectureOverrides, muslFiles, muslWholeDirectories } from "../libc/libc";
 
 const DOWNLOADS = process.env.RNX_DOWNLOADS ?? "/work/rnx/dl/vendor";
 const QUICKJS_ROOT = join(import.meta.dir, "quickjs");
+const MBEDTLS_ROOT = join(import.meta.dir, "mbedtls");
+const ROOTS_ROOT = join(import.meta.dir, "roots");
 
 const archives = {
   musl: {
@@ -23,11 +25,26 @@ const archives = {
     sha256: "103602c3fcbe200d5e257cdd7353d84bcc033d887bea3b245321319bf5401f47",
     directory: "",
   },
+  mbedtls: {
+    url: "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-4.1.2/mbedtls-4.1.2.tar.bz2",
+    sha256: "392215e5e4846df04e2f4c4516079303bd73edde837d8f3e68fb4d4d7ddf0126",
+    directory: "mbedtls-4.1.2",
+  },
+  roots: {
+    url: "https://curl.se/ca/cacert-2026-12-03.pem",
+    sha256: "e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12",
+    directory: "",
+  },
 };
 
 const quickjsFiles = [
   "LICENSE", "VERSION", "Changelog", "cutils.c", "cutils.h", "dtoa.c", "dtoa.h", "libregexp-opcode.h", "libregexp.c", "libregexp.h",
   "libunicode-table.h", "libunicode.c", "libunicode.h", "list.h", "quickjs-atom.h", "quickjs-opcode.h", "quickjs.c", "quickjs.h",
+];
+
+const mbedtlsDirectories = [
+  "include", "library", "tf-psa-crypto/include", "tf-psa-crypto/core", "tf-psa-crypto/dispatch", "tf-psa-crypto/drivers/builtin/include",
+  "tf-psa-crypto/drivers/builtin/src", "tf-psa-crypto/extras", "tf-psa-crypto/platform", "tf-psa-crypto/utilities",
 ];
 
 async function download({ url, sha256 }: { url: string; sha256: string }) {
@@ -95,6 +112,30 @@ async function vendorDlmalloc() {
   copy(file, join(DLMALLOC_ROOT, "malloc.c"));
 }
 
-await vendorMusl();
-await vendorQuickjs();
-await vendorDlmalloc();
+async function vendorMbedtls() {
+  const upstream = await extract(archives.mbedtls);
+  rmSync(MBEDTLS_ROOT, { recursive: true, force: true });
+  copy(join(upstream, "LICENSE"), join(MBEDTLS_ROOT, "LICENSE"));
+  for (const directory of mbedtlsDirectories) {
+    mkdirSync(join(MBEDTLS_ROOT, directory), { recursive: true });
+    cpSync(join(upstream, directory), join(MBEDTLS_ROOT, directory), {
+      recursive: true,
+      filter: (path) => statSync(path).isDirectory() || /\.[ch]$/.test(path),
+    });
+  }
+}
+
+async function vendorRoots() {
+  const file = await download(archives.roots);
+  const pem = readFileSync(file, "utf8");
+  const certificates = [...pem.matchAll(/-----BEGIN CERTIFICATE-----([^-]+)-----END CERTIFICATE-----/g)].map(([, base64]) => Buffer.from(base64, "base64"));
+  rmSync(ROOTS_ROOT, { recursive: true, force: true });
+  mkdirSync(ROOTS_ROOT, { recursive: true });
+  writeFileSync(join(ROOTS_ROOT, "roots.der"), Buffer.concat(certificates));
+  writeFileSync(join(ROOTS_ROOT, "SOURCE"), `${archives.roots.url}\n${certificates.length} certificates, Mozilla's roots for TLS servers as packaged by curl\n`);
+}
+
+const vendors: Record<string, () => Promise<void>> = { musl: vendorMusl, quickjs: vendorQuickjs, dlmalloc: vendorDlmalloc, mbedtls: vendorMbedtls, roots: vendorRoots };
+const wanted = process.argv.slice(2);
+
+for (const name of wanted.length ? wanted : Object.keys(vendors)) await vendors[name]();

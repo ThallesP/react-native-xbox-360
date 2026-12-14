@@ -26,6 +26,7 @@ function singleReactPlugin(images: ImageAsset[], sounds: SoundAsset[]): BunPlugi
     setup(build) {
       build.onResolve({ filter: /^react-native$/ }, () => ({ path: join(REACT_NATIVE_ROOT, "src/index.ts") }));
       build.onResolve({ filter: /^xpo-[a-z-]+$/ }, ({ path }) => ({ path: join(PACKAGES_ROOT, path, "src/index.ts") }));
+      build.onResolve({ filter: /^react-native-safe-area-context$/ }, () => ({ path: join(PACKAGES_ROOT, "react-native-safe-area-context/src/index.tsx") }));
       build.onResolve({ filter: /^(react|react\/jsx-runtime|react\/jsx-dev-runtime)$/ }, ({ path }) => ({
         path: resolveFrom(REACT_NATIVE_ROOT, path),
       }));

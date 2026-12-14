@@ -4,6 +4,7 @@
 #include "gamepad.h"
 #include "gpu.h"
 #include "js-runtime.h"
+#include "net.h"
 #include "ui-binding.h"
 #include "ui-commands.h"
 #include "ui-lock.h"
@@ -45,6 +46,7 @@ void rnx_js_thread_main(void* context) {
   JSContext* jsContext = js_runtime_context(runtime);
   ui_binding_install(jsContext);
   xpo_install(runtime);
+  net_install(runtime, (NetOptions){rnx_root_certificates, rnx_root_certificates_length, rnx_build_unix_time});
 
   double loadStart = js_runtime_now();
   if (!js_runtime_eval(runtime, (const char*)rnx_bundle, rnx_bundle_length, "index.bundle.js")) log_line("bundle failed to evaluate");
@@ -62,6 +64,7 @@ void rnx_js_thread_main(void* context) {
     UiGamepad gamepad = sharedGamepad;
     ui_lock_leave(&gamepadLock);
     xpo_frame(&gamepad, start);
+    net_frame(runtime);
     uint32_t dispatched = ui_binding_dispatch(jsContext);
     js_runtime_tick(runtime, start);
     ui_commands_publish();

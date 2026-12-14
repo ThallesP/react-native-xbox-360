@@ -17,6 +17,8 @@
 .endm
 
 KERNEL_CALLBACK rnx_gpu_interrupt_entry, rnx_gpu_interrupt
+KERNEL_CALLBACK rnx_gpu_engines_entry, rnx_gpu_engines
 KERNEL_CALLBACK xpo_audio_render_entry, xpo_audio_render
 KERNEL_CALLBACK xpo_audio_thread_entry, xpo_audio_thread
 KERNEL_CALLBACK xpo_storage_thread_entry, xpo_storage_thread
+KERNEL_CALLBACK net_tls_thread_entry, net_tls_thread

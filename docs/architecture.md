@@ -19,6 +19,7 @@ React Native for the Xbox 360. App code is plain React Native (`View`, `Text`, `
 | `native/text` | stb_truetype glyph atlas, measuring, line breaking. |
 | `native/ui` | View tree, styles, layout glue, renderer, focus engine, scroll, events, JS binding. |
 | `native/runtime` | `main`: the UI thread, the JS thread, the controller, the clock. |
+| `native/net` | `fetch` and `WebSocket` on XAM's sockets: HTTP/1.1 and WebSocket state machines stepped once a frame on the JS thread (`docs/networking.md`). |
 
 ## Threads
 
@@ -34,7 +35,7 @@ Every view becomes textured quads from one 2048×2048 alpha atlas: the top 512 r
 
 The GPU path: the vertex shader maps pixels to clip space with one MAD, the pixel shader multiplies the vertex color by the texture (`.xxxx` for the alpha atlas). Shaders are assembled in C (`native/gpu/xenos-shader.c`); the encoder reproduces libxenon's hardware-verified resolve shader bit for bit. Each frame resolves the EDRAM tile into a tiled front buffer with a clear, writes a fence with `EVENT_WRITE_SHD` and calls `VdSwap`.
 
-At start, `gpu_init_with_microcode` points the command processor at our ring with `VdInitializeRingBuffer` and sends `ME_INIT` first, the same 18 dwords as libxenon. Retail titles also call `VdInitializeEngines` with the PFP and ME microcode embedded in their XEX ([a traced call](https://pastebin.com/9rr8Y4Wg), [Xenia's handler](https://github.com/xenia-project/xenia/blob/master/src/xenia/kernel/xboxkrnl/xboxkrnl_video.cc)). The runtime makes that call only when the app's `app.json` names microcode files (`gpuMicrocode`). Otherwise it keeps the engines the dashboard left running.
+At start, `gpu_init_with_microcode` calls `VdInitializeEngines` (with no microcode unless the app's `app.json` names files in `gpuMicrocode`; the console's own microcode keeps running, per [xsdk's hardware results](https://github.com/xenosworks/xsdk/blob/main/docs/HARDWARE.md)), points the command processor at our ring with `VdInitializeRingBuffer` and sends `ME_INIT` first, the same 18 dwords as libxenon. Skipping `VdInitializeEngines` stalls the command processor on hardware.
 
 ## Calling convention
 
@@ -51,6 +52,12 @@ The image loads at `0x82000000`. GPU-visible memory comes from `MmAllocatePhysic
 - Timers run on `js_runtime_now()`; never mix it with another clock.
 - Locks shared between the UI and JS threads are kernel `RTL_CRITICAL_SECTION`s (`native/ui/ui-lock.h`), as in XDK titles. A spin lock built on `lwarx`/`stwcx.` under contention makes Xenia resume a faulting reserved store one byte past its fail label and crash with SIGTRAP.
 - `PA_SC_SCREEN_SCISSOR` must be set or Xenia treats every resolve as empty.
+- Xenia loads XEXes the console refuses. The console wants import thunks `01LLOOOO 02LLOOOO mtctr r11 bctr`, import slots in read-only data, import libraries sorted by name and placed at the end of the headers, and zero runs on 4 KB pages with no zeros in the last block (`toolchain/xex/pack-xex.ts`). It doesn't check the header or page digests, and it does check the import digest.
+- On the console a pixel shader that exports a colour needs export mode 2 in `SQ_PROGRAM_CNTL` (bit 28); without it the first draw never finishes and the GPU wedges. Xenia ignores the field. Vertex fetch constants are written as their whole group of three, shader constants as aligned groups of four, and cache invalidates cover whole 4 KB pages (xsdk's hardware results).
+- The display shows the title only through the display controller: `gpu-display.c` fills the LUT, points `D1GRPH` at a resolved front buffer and flips in the vblank interrupt. `VdSwap` still runs every frame so XAM can draw the Guide.
+- A wedged GPU keeps the console from leaving the title; only a power cycle recovers it. Overwriting the XEX a title is running from freezes XBDM the same way, which is why `rnx deploy` uploads each build under a new name.
+- Xenia passes the host's `errno` through `NetDll_WSAGetLastError` (115 for a connect in progress on Linux, where the console says 10035) and hands `NetDll_select`'s first argument to the host's `select`, which Winsock ignores; with 0 nothing is ever ready. `native/net` accepts both errors and passes 1024.
+- A style key that disappears from a view is reset to React Native's default, not to 0: `alignItems` goes back to `stretch` and `alignContent` to `flex-start` (`view_reset`). Yoga's 0 is `auto`, which lays children out at the end of the cross axis.
 - Under Xvfb, Xenia renders with lavapipe (software Vulkan), which is slow; measure performance with `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json` on a real GPU.
 
 ## Testing

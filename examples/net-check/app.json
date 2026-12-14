@@ -1,0 +1,1 @@
+{ "name": "net-check", "displayName": "Net Check", "titleId": "0x52580030", "entry": "index.tsx", "extraRootCertificates": ["build/certificates/trusted/root.pem"] }

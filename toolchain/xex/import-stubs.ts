@@ -30,7 +30,7 @@ export function importStubsAssembly({ functions, variables }: ReturnType<typeof 
   const lines = [".machine ppc64", ""];
   for (const { name, library, ordinal } of variables) {
     lines.push(
-      `.section .data.xex_imports,"aw"`,
+      `.section .rodata.xex_imports,"a"`,
       `.p2align 2`,
       `.globl __imp_${name}`,
       `__imp_${name}:`,
@@ -42,14 +42,16 @@ export function importStubsAssembly({ functions, variables }: ReturnType<typeof 
   for (const { name, library, ordinal } of functions) {
     const id = `${library}_${ordinal}`;
     lines.push(
-      `.section .data.xex_imports,"aw"`,
+      `.section .rodata.xex_imports,"a"`,
       `.p2align 2`,
       `__xexvar_${id}:`,
       `.long ${(library << 16) | ordinal}`,
       `.section .text.xex_thunks,"ax"`,
       `.p2align 4`,
       `__xexthunk_${id}:`,
-      `.long ${0x01000000 | (library << 16) | ordinal}, 0, 0, 0`,
+      `.long ${0x01000000 | (library << 16) | ordinal}, ${0x02000000 | (library << 16) | ordinal}`,
+      `mtctr %r11`,
+      `bctr`,
       `.text`,
       `.p2align 2`,
       `.globl ${name}`,

@@ -13,6 +13,7 @@ SECTIONS
 
   . = ALIGN(0x10000);
   .rdata : {
+    KEEP(*(.rodata.xex_imports))
     *(.rodata .rodata.* .srodata .srodata.*)
     . = ALIGN(4);
     __init_array_start = .;
@@ -23,7 +24,6 @@ SECTIONS
 
   . = ALIGN(0x10000);
   .data : {
-    KEEP(*(.data.xex_imports))
     *(.data .data.* .sdata .sdata.* .got .got2)
     *(.bss .bss.* .sbss .sbss.* COMMON)
   }

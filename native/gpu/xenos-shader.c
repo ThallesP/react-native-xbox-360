@@ -91,9 +91,8 @@ static void emit_control_flow(XenosShader* shader, const ControlFlow* flow, uint
 }
 
 static void emit_vertex_fetch(XenosShader* shader, uint32_t destination, uint32_t destinationSwizzle, uint32_t fetchConstant, uint32_t offsetInDwords, uint32_t strideInDwords, uint32_t format, int isNormalized) {
-  uint32_t isSigned = !isNormalized;
   emit(shader, (destination << 12) | (1 << 19) | ((fetchConstant / 3) << 20) | ((fetchConstant % 3) << 25));
-  emit(shader, destinationSwizzle | (isSigned << 12) | (!isNormalized << 13) | (format << 16));
+  emit(shader, destinationSwizzle | (!isNormalized << 13) | (format << 16));
   emit(shader, strideInDwords | (offsetInDwords << 8));
 }
 

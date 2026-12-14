@@ -40,6 +40,7 @@ export const muslFiles: Record<string, string[]> = {
   time: ["__month_to_secs", "__secs_to_tm", "__tm_to_secs", "__year_to_secs", "difftime", "gmtime", "gmtime_r", "timegm"],
   prng: ["rand", "rand_r"],
   fenv: ["__flt_rounds", "fegetexceptflag", "feholdexcept", "fesetexceptflag", "fesetround", "feupdateenv"],
+  network: ["inet_pton"],
 };
 
 export const libcIncludeDirs = [join(MUSL_ROOT, "include")];

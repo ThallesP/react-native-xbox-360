@@ -1,3 +1,4 @@
+import "./net/install-net";
 export { Alert, type AlertButton, type AlertOptions } from "./alert";
 export { AppRegistry, render } from "./app-registry";
 export { ActivityIndicator, type ActivityIndicatorProps } from "./components/activity-indicator";
@@ -5,6 +6,8 @@ export { FlatList, type FlatListProps, type ListRenderItemInfo } from "./compone
 export { Image, type ImageProps, type ImageSource } from "./components/image";
 export { Modal, type ModalProps } from "./components/modal";
 export { Pressable, type PressableProps, type PressableState } from "./components/pressable";
+export { SafeAreaView } from "./components/safe-area-view";
+export { insetsFor, SafeArea, useSafeAreaInsets, type EdgeInsets, type SafeAreaMargins } from "./safe-area";
 export { ScrollView, type ScrollEvent, type ScrollViewProps } from "./components/scroll-view";
 export { Switch, type SwitchProps } from "./components/switch";
 export { Text, type TextProps } from "./components/text";

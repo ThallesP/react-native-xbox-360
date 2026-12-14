@@ -13,7 +13,7 @@ x11.XKeysymToKeycode.argtypes = [ctypes.c_void_p, ctypes.c_ulong]
 x11.XFlush.argtypes = [ctypes.c_void_p]
 xtest.XTestFakeKeyEvent.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_int, ctypes.c_ulong]
 
-KEYSYM_NAMES = {" ": "space", ".": "period", ",": "comma", "\n": "Return", "-": "minus", "'": "apostrophe", "?": "question", "!": "exclam"}
+KEYSYM_NAMES = {" ": "space", ".": "period", ",": "comma", "\n": "Return", "-": "minus", "'": "apostrophe", "?": "question", "!": "exclam", ":": "colon"}
 
 
 def press(display, keysym_name, shift=False):
@@ -35,7 +35,7 @@ def main():
     display = x11.XOpenDisplay(display_name.encode())
     for character in text:
         name = KEYSYM_NAMES.get(character, character)
-        press(display, name, shift=character.isupper() or character in "?!")
+        press(display, name, shift=character.isupper() or character in "?!:")
     print("typed", len(text), "characters", flush=True)
 
 

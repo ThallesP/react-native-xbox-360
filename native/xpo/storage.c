@@ -7,7 +7,7 @@
 
 #define STORAGE_THREAD_STACK (64u * 1024)
 #define STORAGE_THREAD_PROCESSOR_MASK (1u << 5)
-#define ROOT_CAPACITY 40
+#define ROOT_CAPACITY 64
 #define FILETIME_UNIX_EPOCH 116444736000000000LL
 #define STATUS_OBJECT_NAME_NOT_FOUND ((NTSTATUS)0xC0000034)
 #define STATUS_OBJECT_PATH_NOT_FOUND ((NTSTATUS)0xC000003A)
@@ -44,6 +44,9 @@ static X_KEVENT jobEvent;
 static bool isThreadStarted;
 static bool isRootResolved;
 static char root[ROOT_CAPACITY];
+static char sharedRoot[ROOT_CAPACITY];
+
+#define SHARED_DIRECTORY "\\Device\\Harddisk0\\Partition1\\rnx"
 
 void xpo_storage_thread_entry(void* context);
 
@@ -72,7 +75,7 @@ static bool is_missing(NTSTATUS status) {
 static NTSTATUS file_open(const char* path, uint32_t access, uint32_t disposition, uint32_t options, HANDLE* handle) {
   uint16_t length = (uint16_t)strlen(path);
   X_ANSI_STRING name = {length, length + 1, path};
-  X_OBJECT_ATTRIBUTES attributes = {OB_DOS_DEVICES, &name, OBJ_CASE_INSENSITIVE};
+  X_OBJECT_ATTRIBUTES attributes = {path[0] == '\\' ? 0 : OB_DOS_DEVICES, &name, OBJ_CASE_INSENSITIVE};
   X_IO_STATUS_BLOCK ioStatus = {0};
   uint32_t fileAttributes = options & FILE_DIRECTORY_FILE ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
   return NtCreateFile(handle, access | SYNCHRONIZE, &attributes, &ioStatus, 0, fileAttributes, FILE_SHARE_READ, disposition, options | FILE_SYNCHRONOUS_IO_NONALERT);
@@ -136,7 +139,7 @@ static NTSTATUS job_info(Job* job) {
   }
   uint16_t length = (uint16_t)strlen(job->path);
   X_ANSI_STRING name = {length, length + 1, job->path};
-  X_OBJECT_ATTRIBUTES attributes = {OB_DOS_DEVICES, &name, OBJ_CASE_INSENSITIVE};
+  X_OBJECT_ATTRIBUTES attributes = {job->path[0] == '\\' ? 0 : OB_DOS_DEVICES, &name, OBJ_CASE_INSENSITIVE};
   return NtQueryFullAttributesFile(&attributes, &job->information);
 }
 
@@ -162,25 +165,44 @@ static bool is_writable(const char* directory) {
   return true;
 }
 
+static bool directory_create_writable(char* directory) {
+  size_t length = strlen(directory);
+  directory[length - 1] = 0;
+  HANDLE handle;
+  if (file_open(directory, GENERIC_READ, FILE_OPEN_IF, FILE_DIRECTORY_FILE, &handle) >= 0) NtClose(handle);
+  directory[length - 1] = '\\';
+  return is_writable(directory);
+}
+
 static void root_resolve(void) {
   if (isRootResolved) return;
   isRootResolved = true;
+  HANDLE shared;
+  if (file_open(SHARED_DIRECTORY, GENERIC_READ, FILE_OPEN_IF, FILE_DIRECTORY_FILE, &shared) >= 0) NtClose(shared);
+  char titleDirectory[ROOT_CAPACITY];
   char cacheDirectory[ROOT_CAPACITY];
-  snprintf(cacheDirectory, sizeof(cacheDirectory), "cache:\\rnx-%08X", XamGetCurrentTitleId());
-  if (is_writable("game:\\")) {
-    strcpy(root, "game:\\");
-  } else {
-    HANDLE directory;
-    if (file_open(cacheDirectory, GENERIC_READ, FILE_OPEN_IF, FILE_DIRECTORY_FILE, &directory) >= 0) NtClose(directory);
-    strcat(cacheDirectory, "\\");
-    if (is_writable(cacheDirectory)) strcpy(root, cacheDirectory);
-  }
-  DbgPrint("XPO: storage root %s\n", root[0] ? root : "(no writable device)");
+  snprintf(titleDirectory, sizeof(titleDirectory), SHARED_DIRECTORY "\\%08X\\", XamGetCurrentTitleId());
+  snprintf(cacheDirectory, sizeof(cacheDirectory), "cache:\\rnx-%08X\\", XamGetCurrentTitleId());
+  if (is_writable("game:\\")) strcpy(root, "game:\\");
+  else if (directory_create_writable(titleDirectory)) strcpy(root, titleDirectory);
+  else if (directory_create_writable(cacheDirectory)) strcpy(root, cacheDirectory);
+  if (is_writable(SHARED_DIRECTORY "\\")) strcpy(sharedRoot, SHARED_DIRECTORY "\\");
+  else strcpy(sharedRoot, root);
+  DbgPrint("XPO: storage root %s shared %s\n", root[0] ? root : "(no writable device)", sharedRoot[0] ? sharedRoot : "(none)");
+}
+
+static bool is_inside(const char* path, const char* directory) {
+  return directory[0] && strncasecmp(path, directory, strlen(directory)) == 0;
 }
 
 static JSValue js_root(JSContext* context, JSValueConst self, int argc, JSValueConst* argv) {
   root_resolve();
   return JS_NewString(context, root);
+}
+
+static JSValue js_shared_root(JSContext* context, JSValueConst self, int argc, JSValueConst* argv) {
+  root_resolve();
+  return JS_NewString(context, sharedRoot);
 }
 
 static JSValue job_start(JSContext* context, JobKind kind, JSValueConst pathValue, JSValueConst dataValue) {
@@ -189,7 +211,7 @@ static JSValue job_start(JSContext* context, JobKind kind, JSValueConst pathValu
   JSValue result = xpo_promise_create(context, &job->promise);
   job->kind = kind;
   const char* path = JS_ToCString(context, pathValue);
-  bool isInsideRoot = path && root[0] && strncasecmp(path, root, strlen(root)) == 0 && !strstr(path, "..");
+  bool isInsideRoot = path && (is_inside(path, root) || is_inside(path, sharedRoot)) && !strstr(path, "..");
   if (!isInsideRoot) {
     xpo_promise_reject(context, &job->promise, root[0] ? "ERR_FILE_OUTSIDE_ROOT" : "ERR_STORAGE_UNAVAILABLE", root[0] ? "The path is outside the title's directory" : "No writable storage device");
     JS_FreeCString(context, path);
@@ -263,6 +285,7 @@ void xpo_storage_install(JsRuntime* runtime) {
   RtlInitializeCriticalSection(&queueLock);
   KeInitializeEvent(&jobEvent, 1, 0);
   js_runtime_register_function(runtime, "__xpo", "storageRoot", js_root, 0);
+  js_runtime_register_function(runtime, "__xpo", "storageSharedRoot", js_shared_root, 0);
   js_runtime_register_function(runtime, "__xpo", "storageRead", js_read, 1);
   js_runtime_register_function(runtime, "__xpo", "storageWrite", js_write, 2);
   js_runtime_register_function(runtime, "__xpo", "storageDelete", js_delete, 1);

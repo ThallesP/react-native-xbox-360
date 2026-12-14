@@ -4,6 +4,7 @@ import type { NativeSource } from "../../toolchain/build-native";
 import { jsIncludeDirs, jsSources } from "../js/js";
 import { layoutIncludeDirs, layoutSources } from "../layout/layout";
 import { libcIncludeDirs, libcSources } from "../libc/libc";
+import { netIncludeDirs, netSources } from "../net/net";
 import { textIncludeDirs, textSources } from "../text/text";
 
 const NATIVE_ROOT = resolve(import.meta.dir, "..");
@@ -21,6 +22,7 @@ export const runtimeIncludeDirs = [
   join(NATIVE_ROOT, "ui"),
   join(NATIVE_ROOT, "runtime"),
   join(NATIVE_ROOT, "xpo"),
+  ...netIncludeDirs,
   ...jsIncludeDirs,
   ...layoutIncludeDirs,
   ...textIncludeDirs,
@@ -34,9 +36,9 @@ export const runtimeSources: NativeSource[] = [
   ...jsSources,
   ...layoutSources.map((path) => ({ path, flags: ["-w"] })),
   ...textSources,
-  join(NATIVE_ROOT, "gpu/gpu.c"),
-  join(NATIVE_ROOT, "gpu/xenos-shader.c"),
+  ...sourcesIn("gpu", ["gpu-host.c"]),
   ...sourcesIn("ui", ["keyboard-host.c", "ui-lock-host.c"]),
   ...sourcesIn("runtime"),
   ...sourcesIn("xpo"),
+  ...netSources,
 ];

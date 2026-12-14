@@ -369,6 +369,9 @@ static void draw_view(View* view, const Transform* parent) {
   if (view->type == VIEW_SCROLL_VIEW) draw_scroll_indicator(view, &transform);
 }
 
+#define SAFE_X 32
+#define SAFE_Y 18
+
 static char overlayText[128];
 
 void ui_set_overlay(const char* text) {
@@ -385,7 +388,7 @@ static void draw_overlay(void) {
   TextLayout layout = text_layout(&run, 1, 600, 1, quads, 128);
   float width = ceilf(layout.size.width) + 16;
   float height = ceilf(layout.size.height) + 8;
-  Transform transform = {1, 1, GPU_WIDTH - width - 8, GPU_HEIGHT - height - 6, 1, {0, 0, GPU_WIDTH, GPU_HEIGHT}};
+  Transform transform = {1, 1, GPU_WIDTH - width - SAFE_X, GPU_HEIGHT - height - SAFE_Y, 1, {0, 0, GPU_WIDTH, GPU_HEIGHT}};
   float radii[4] = {6, 6, 6, 6};
   rounded_fill(&transform, width, height, radii, premultiply(0x000000C0, 1));
   uint32_t offsetY = shapes_atlas_offset_y();

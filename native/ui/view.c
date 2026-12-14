@@ -583,6 +583,12 @@ void view_reset(View* view, PropId prop) {
       if (view->node) YGNodeStyleSetAspectRatio(view->node, YGUndefined);
       ui.isLayoutDirty = true;
       break;
+    case PROP_ALIGN_ITEMS:
+      view_apply_number(view, prop, YGAlignStretch);
+      break;
+    case PROP_ALIGN_CONTENT:
+      view_apply_number(view, prop, YGAlignFlexStart);
+      break;
     case PROP_BORDER_WIDTH:
     case PROP_BORDER_TOP_WIDTH:
     case PROP_BORDER_RIGHT_WIDTH:

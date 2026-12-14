@@ -11,12 +11,16 @@
     "paths": {
       "react-native": [
         "./packages/react-native/src/index.ts"
+      ],
+      "xpo-*": [
+        "./packages/xpo-*/src/index.ts"
       ]
     }
   },
   "include": [
     "packages/react-native/src",
     "packages/xpo-*/src",
-    "examples/*/src"
+    "examples/*/src",
+    "packages/react-native-safe-area-context/src"
   ]
 }

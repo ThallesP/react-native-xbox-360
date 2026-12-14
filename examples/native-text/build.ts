@@ -10,7 +10,7 @@ const fonts = embedFiles({ files: fontFiles, outDir: join(outDir, "generated"), 
 
 const result = await buildNative({
   sources: [
-    ...["crt/start.S", "crt/start.c", "crt/callbacks.S", "gpu/gpu.c", "gpu/xenos-shader.c"].map((source) => join(NATIVE_ROOT, source)),
+    ...["crt/start.S", "crt/start.c", "crt/callbacks.S", "gpu/gpu.c", "gpu/gpu-setup.c", "gpu/gpu-display.c", "gpu/xenos-shader.c"].map((source) => join(NATIVE_ROOT, source)),
     ...libcSources,
     ...layoutSources,
     ...textSources,

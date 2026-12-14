@@ -1,0 +1,107 @@
+#pragma once
+
+#include <stdint.h>
+
+enum {
+  REG_UNKNOWN_0081 = 0x0081,
+  REG_UNKNOWN_0082 = 0x0082,
+  REG_CP_RB_WPTR = 0x01C5,
+  REG_CP_PERFMON_CNTL = 0x01F5,
+  REG_RBBM_PERFCOUNTER1_SELECT = 0x0396,
+  REG_WAIT_UNTIL = 0x05C8,
+  REG_COHER_SIZE_HOST = 0x0A2F,
+  REG_COHER_STATUS_HOST = 0x0A31,
+  REG_PA_CL_ENHANCE = 0x0C85,
+  REG_SQ_GPR_MANAGEMENT = 0x0D00,
+  REG_SQ_FLOW_CONTROL = 0x0D01,
+  REG_SQ_INST_STORE_MANAGMENT = 0x0D02,
+  REG_SQ_EO_RT = 0x0D04,
+  REG_UNKNOWN_0E42 = 0x0E42,
+  REG_RB_BC_CONTROL = 0x0F01,
+  REG_RB_SURFACE_INFO = 0x2000,
+  REG_RB_COLOR_INFO = 0x2001,
+  REG_RB_DEPTH_INFO = 0x2002,
+  REG_COHER_DEST_BASE_1 = 0x2007,
+  REG_COHER_DEST_BASE_7 = 0x200D,
+  REG_PA_SC_SCREEN_SCISSOR_TL = 0x200E,
+  REG_PA_SC_SCREEN_SCISSOR_BR = 0x200F,
+  REG_PA_SC_WINDOW_OFFSET = 0x2080,
+  REG_PA_SC_WINDOW_SCISSOR_TL = 0x2081,
+  REG_PA_SC_WINDOW_SCISSOR_BR = 0x2082,
+  REG_VGT_MAX_VTX_INDX = 0x2100,
+  REG_VGT_MIN_VTX_INDX = 0x2101,
+  REG_VGT_INDX_OFFSET = 0x2102,
+  REG_RB_COLOR_MASK = 0x2104,
+  REG_RB_STENCILREFMASK_BF = 0x210C,
+  REG_PA_CL_VPORT_XSCALE = 0x210F,
+  REG_PA_CL_VPORT_XOFFSET = 0x2110,
+  REG_PA_CL_VPORT_YSCALE = 0x2111,
+  REG_PA_CL_VPORT_YOFFSET = 0x2112,
+  REG_PA_CL_VPORT_ZSCALE = 0x2113,
+  REG_PA_CL_VPORT_ZOFFSET = 0x2114,
+  REG_SQ_PROGRAM_CNTL = 0x2180,
+  REG_SQ_CONTEXT_MISC = 0x2181,
+  REG_RB_DEPTHCONTROL = 0x2200,
+  REG_RB_COLORCONTROL = 0x2202,
+  REG_RB_HIZCONTROL = 0x2203,
+  REG_PA_CL_CLIP_CNTL = 0x2204,
+  REG_PA_SU_SC_MODE_CNTL = 0x2205,
+  REG_PA_CL_VTE_CNTL = 0x2206,
+  REG_RB_MODECONTROL = 0x2208,
+  REG_PA_SU_POINT_SIZE = 0x2280,
+  REG_PA_SU_POINT_MINMAX = 0x2281,
+  REG_PA_SC_AA_CONFIG = 0x2301,
+  REG_PA_SU_VTX_CNTL = 0x2302,
+  REG_SQ_VS_CONST = 0x2307,
+  REG_SQ_PS_CONST = 0x2308,
+  REG_PA_SC_AA_MASK = 0x2312,
+  REG_RB_COPY_CONTROL = 0x2318,
+  REG_RB_COPY_DEST_BASE = 0x2319,
+  REG_RB_COPY_DEST_PITCH = 0x231A,
+  REG_RB_COPY_DEST_INFO = 0x231B,
+  REG_RB_HIZ_CLEAR = 0x231C,
+  REG_RB_DEPTH_CLEAR = 0x231D,
+  REG_RB_COLOR_CLEAR = 0x231E,
+  REG_RB_COLOR_CLEAR_LO = 0x231F,
+  REG_ALU_CONSTANTS = 0x4000,
+  REG_FETCH_CONSTANTS = 0x4800,
+  REG_VERTEX_FETCH_GROUP_31 = 0x48BA,
+  REG_CONSTANT_FLUSH_FETCH = 0x5000,
+};
+
+enum {
+  PM4_NOP = 0x10,
+  PM4_REG_RMW = 0x21,
+  PM4_DRAW_INDX = 0x22,
+  PM4_IM_LOAD_IMMEDIATE = 0x2B,
+  PM4_DRAW_INDX_2 = 0x36,
+  PM4_INVALIDATE_STATE = 0x3B,
+  PM4_WAIT_REG_MEM = 0x3C,
+  PM4_EVENT_WRITE = 0x46,
+  PM4_ME_INIT = 0x48,
+  PM4_EVENT_WRITE_SHD = 0x58,
+};
+
+enum {
+  WAIT_3D_IDLE_CLEAN = 1 << 17,
+  COHER_VERTEX_CACHE = 1 << 24,
+  COHER_TEXTURE_CACHE = 1 << 25,
+  COHER_RESOLVE = 0x03000100,
+  INVALIDATE_SHADERS = 3 << 8,
+  INVALIDATE_VERTEX_SHADER = 1 << 8,
+  SHADER_VERTEX = 0,
+  SHADER_PIXEL = 1,
+  TYPE2_NOP = 0x80000000,
+};
+
+void gpu_ring_reserve(uint32_t dwords);
+void gpu_ring_emit(uint32_t value);
+void gpu_ring_emit_packet(uint32_t opcode, uint32_t count);
+void gpu_ring_emit_registers(uint32_t index, const uint32_t* values, uint32_t count);
+void gpu_ring_emit_register(uint32_t index, uint32_t value);
+void gpu_ring_emit_register_repeated(uint32_t index, uint32_t value, uint32_t count);
+void gpu_ring_emit_coherency(uint32_t actions, uint32_t physicalAddress, uint32_t sizeInBytes);
+void gpu_ring_emit_shader(uint32_t type, const uint32_t* dwords, uint32_t count);
+uint32_t gpu_register_read(uint32_t index);
+void gpu_register_write(uint32_t index, uint32_t value);
+void gpu_sleep_milliseconds(uint32_t milliseconds);

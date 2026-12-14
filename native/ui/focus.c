@@ -312,6 +312,8 @@ static void clamp_target(View* scrollView) {
   float maxY = fmaxf(0, height - scrollView->frame.height);
   scrollView->targetScrollX = fminf(fmaxf(scrollView->targetScrollX, 0), maxX);
   scrollView->targetScrollY = fminf(fmaxf(scrollView->targetScrollY, 0), maxY);
+  scrollView->scrollX = fminf(fmaxf(scrollView->scrollX, 0), maxX);
+  scrollView->scrollY = fminf(fmaxf(scrollView->scrollY, 0), maxY);
 }
 
 void scroll_reveal(View* view) {
@@ -341,7 +343,6 @@ void ui_scroll_to(uint32_t tag, float x, float y, bool animated) {
   register_scroll_view(scrollView);
   scrollView->targetScrollX = x;
   scrollView->targetScrollY = y;
-  clamp_target(scrollView);
   if (animated) return;
   scrollView->scrollX = scrollView->targetScrollX;
   scrollView->scrollY = scrollView->targetScrollY;

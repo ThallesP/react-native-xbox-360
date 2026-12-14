@@ -149,6 +149,7 @@ void scroll_frame(float deltaMs);
 void scroll_reveal(View* view);
 void keyboard_open(View* view, const char* title, const char* text);
 void keyboard_frame(void);
+bool keyboard_is_open(void);
 
 void events_init(void);
 void ui_locks_init(void);

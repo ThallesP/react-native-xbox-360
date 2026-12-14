@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { $ } from "bun";
+import { rootCertificates } from "../../../native/net/net";
 import { runtimeIncludeDirs, runtimeSources } from "../../../native/runtime/runtime";
 import { fontFiles } from "../../../native/text/text";
 import { buildNative } from "../../../toolchain/build-native";
@@ -10,11 +11,15 @@ import { bundleApp, type ImageAsset, type SoundAsset } from "./bundle";
 export type AppConfig = {
   name: string;
   displayName: string;
+  description?: string;
+  publisher?: string;
+  icon?: string;
   titleId: string;
   entry: string;
   fonts?: { family: string; weight: number; path: string }[];
   showPerfOverlay?: boolean;
   gpuMicrocode?: { pfp: string; me: string };
+  extraRootCertificates?: string[];
 };
 
 const DEFAULT_FONTS = [
@@ -72,6 +77,9 @@ function assetsSource(fonts: { family: string; weight: number; symbol: string }[
     `const bool rnx_show_perf_overlay = ${showPerfOverlay};`,
     `const uint32_t* const rnx_gpu_pfp_microcode = ${hasMicrocode ? "(const uint32_t*)rnx_gpu_pfp_data" : "0"};`,
     `const uint32_t* const rnx_gpu_me_microcode = ${hasMicrocode ? "(const uint32_t*)rnx_gpu_me_data" : "0"};`,
+    `const uint8_t* const rnx_root_certificates = rnx_root_certificates_data;`,
+    `const uint32_t rnx_root_certificates_length = sizeof(rnx_root_certificates_data);`,
+    `const int64_t rnx_build_unix_time = ${Math.floor(Date.now() / 1000)};`,
     ``,
   ].join("\n");
 }
@@ -94,9 +102,13 @@ export async function buildApp(projectDir: string) {
   const appFonts = (config.fonts ?? []).map((font, index) => ({ ...font, symbol: `rnx_app_font_${index}`, path: resolve(projectDir, font.path) }));
   const fonts = [...defaultFonts, ...appFonts];
 
+  const rootCertificatesPath = join(generatedDir, "root-certificates.der");
+  writeFileSync(rootCertificatesPath, rootCertificates((config.extraRootCertificates ?? []).map((path) => resolve(projectDir, path))));
+
   const microcode = config.gpuMicrocode;
   const embedded: EmbeddedFile[] = [
     { symbol: "rnx_bundle_data", path: bundlePath },
+    { symbol: "rnx_root_certificates_data", path: rootCertificatesPath },
     ...(microcode
       ? [
           { symbol: "rnx_gpu_pfp_data", path: resolve(projectDir, microcode.pfp) },

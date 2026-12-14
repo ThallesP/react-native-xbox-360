@@ -176,7 +176,7 @@ A `uri` is a path relative to the document directory (`"notes/today.txt"`) or a 
 
 `game:` is the folder the `.xex` runs from. On an RGH or JTAG console that is a folder on the hard drive or a USB drive, and it is writable. On first use the module creates and deletes `game:\rnx-write-probe.tmp` to find out.
 
-When `game:` is read-only (a disc, or Xenia, which mounts the game folder read-only unless started with `--allow_game_relative_writes=true`), it falls back to `cache:\rnx-<title id>\`. In Xenia that is `cache/rnx-<title id>/` next to the emulator. On a console `cache:` only exists after the title mounts the utility drive, which this module does not do, so there the fallback fails and every call rejects with `ERR_STORAGE_UNAVAILABLE`.
+When `game:` is read-only (a disc, an installed package from `rnx package`, or Xenia, which mounts the game folder read-only unless started with `--allow_game_relative_writes=true`), it falls back to `Hdd1:\rnx\<title id>\` on the console's hard drive, and then to `cache:\rnx-<title id>\`. In Xenia the second is `cache/rnx-<title id>/` next to the emulator. On a console `cache:` only exists after the title mounts the utility drive, which this module does not do, so without a hard drive every call rejects with `ERR_STORAGE_UNAVAILABLE`.
 
 ### How it works
 
@@ -294,3 +294,49 @@ In Xenia the box is an ImGui window. This build does not let the virtual control
 3. For an answer that arrives later, return `xpo_promise_create` and settle it from the frame function with `xpo_promise_resolve` or `xpo_promise_reject`. Throw `xpo_error(context, code, message)` for an immediate failure.
 4. Work that blocks goes on a thread started with `xpo_thread_start`, entered through a `KERNEL_CALLBACK` in `native/crt/callbacks.S`. Only the JS thread may touch JS values.
 5. `packages/xpo-<module>/src/index.ts` declares the slice of `__xpo` it uses and exports the typed API.
+
+## xpo-display
+
+TV screen calibration, like the "adjust your screen" pages in games. The result is saved once for the whole console (`\Device\Harddisk0\Partition1\rnx\screen.json`, or the app's own folder where there's no hard drive) and loaded when an app imports `xpo-display`. From then on `useSafeAreaInsets()` and `SafeAreaView` from `react-native` (and `react-native-safe-area-context`) return the calibrated insets in every app; before anyone calibrates they're 2.5% per side.
+
+The screen is built from parts, shadcn style: compose them, restyle any of them with `style`, or replace one with your own built on `useScreenCalibration()`.
+
+```tsx
+import { Modal } from "react-native";
+import {
+  ScreenCalibration, ScreenCalibrationContent, ScreenCalibrationControls, ScreenCalibrationCorners,
+  ScreenCalibrationDescription, ScreenCalibrationFrame, ScreenCalibrationTitle, ScreenCalibrationValue,
+} from "xpo-display";
+
+export function ScreenSize({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  return (
+    <Modal visible={visible} onRequestClose={onClose}>
+      <ScreenCalibration onSave={onClose} onCancel={onClose}>
+        <ScreenCalibrationFrame />
+        <ScreenCalibrationCorners color="#5b8cff" />
+        <ScreenCalibrationContent>
+          <ScreenCalibrationTitle>Screen size</ScreenCalibrationTitle>
+          <ScreenCalibrationDescription>Move the corners until they just touch the edges of your TV.</ScreenCalibrationDescription>
+          <ScreenCalibrationValue />
+          <ScreenCalibrationControls />
+        </ScreenCalibrationContent>
+      </ScreenCalibration>
+    </Modal>
+  );
+}
+```
+
+| Part | What |
+| --- | --- |
+| `ScreenCalibration` | The screen: holds the draft margins and takes the controller. D-pad left/right narrows or widens, up/down heightens or shortens, A saves (`onSave`), B cancels (`onCancel`), X resets. `step` sets how far one press moves (default 0.5%). |
+| `ScreenCalibrationFrame` | A border at the draft insets. |
+| `ScreenCalibrationCorners` | Corner marks at the draft insets: `size`, `thickness`, `color`. |
+| `ScreenCalibrationContent` | A centred column for the text. |
+| `ScreenCalibrationTitle`, `ScreenCalibrationDescription` | Styled `Text`. |
+| `ScreenCalibrationValue` | The visible picture, "97% wide · 97% tall"; pass a function child to render the margins yourself. |
+| `ScreenCalibrationControls` | The button hints; pass children to change them. |
+| `useScreenCalibration()` | `{ margins, adjust, reset, save, cancel }` for parts of your own. |
+| `useCalibratedInsets()` | The draft margins as pixel insets. |
+| `loadScreenMarginsAsync()`, `saveScreenMarginsAsync(margins)` | Read and write the console's calibration directly. |
+
+`FileSystem.sharedDirectory` (xpo-storage) is the folder every app on the console can read and write; the calibration lives there.

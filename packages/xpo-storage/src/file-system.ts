@@ -2,6 +2,7 @@ export type FileInfo = { uri: string; exists: boolean; isDirectory: boolean; siz
 
 type StorageNative = {
   storageRoot(): string;
+  storageSharedRoot(): string;
   storageRead(path: string): Promise<string>;
   storageWrite(path: string, contents: string): Promise<number>;
   storageDelete(path: string): Promise<boolean>;
@@ -12,9 +13,11 @@ declare const __xpo: StorageNative;
 
 export const documentDirectory = __xpo.storageRoot();
 
+export const sharedDirectory = __xpo.storageSharedRoot();
+
 function nativePath(uri: string) {
   const path = uri.replaceAll("/", "\\");
-  if (path.includes(":")) return path;
+  if (path.includes(":") || path.startsWith("\\")) return path;
   return documentDirectory + path.replace(/^\\+/, "");
 }
 

@@ -3,6 +3,10 @@
 #include "ui-commands.h"
 #include "ui-internal.h"
 
+#define SYSTEM_UI_POLL_FRAMES 8
+
+static uint32_t idleFrames;
+
 #define ATLAS_SIZE 2048
 
 UiState ui;
@@ -64,7 +68,12 @@ void ui_frame(double nowMs, const UiGamepad* gamepad) {
 }
 
 bool ui_needs_render(void) {
-  return ui.root && (ui.isRenderDirty || ui.isLayoutDirty || ui.hasAnimations);
+  if (!ui.root) return false;
+  if (ui.isRenderDirty || ui.isLayoutDirty || ui.hasAnimations || keyboard_is_open() || gpu_is_system_ui_drawing()) {
+    idleFrames = 0;
+    return true;
+  }
+  return ++idleFrames % SYSTEM_UI_POLL_FRAMES == 0;
 }
 
 void ui_render(void) {
